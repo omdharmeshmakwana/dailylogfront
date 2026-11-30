@@ -297,27 +297,33 @@ export default function Attendance({ onToast }: Props) {
     }
   }
 
+  // Export saves one day: the date picked in the grid if the selection is all one
+  // day, otherwise the latest working day up to today in this month (the first
+  // working day for a month still ahead).
+  const selectedDates = new Set(selected.map((cell) => cell.date))
+  const exportDay = selectedDates.size === 1 ? [...selectedDates][0] : (weekdays.filter((date) => date <= today).at(-1) ?? weekdays[0] ?? '')
+
+  // Two columns, Name and Status, one row per person, in the grid's order.
+  // Only real marks are written: a studio holiday counts as one, and anyone
+  // with no mark that day reads "Not marked" (the grid shows them as present).
   const exportCsv = () => {
-    if (!data) return
-    const headings = ['Employee', ...days.map((date) => String(parseKey(date).getDate())), 'Present', 'WFH', 'Half day', 'Leave', 'Absent']
-    const lines = [headings.join(',')]
-    rows.forEach(({ employee, totals }) => {
-      const cells = days.map((date) => {
-        const status = getStatus(employee.email, date)
-        if (status === 'weekend') return 'WE'
-        if (status === 'future') return ''
-        return attendanceMeta[status].short
-      })
-      lines.push([`"${employee.name.replace(/"/g, '""')}"`, ...cells, totals.present, totals.wfh, totals.half, totals.leave, totals.absent].join(','))
+    if (!data || !exportDay) return
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`
+    const lines = ['Name,Status']
+    rows.forEach(({ employee }) => {
+      const record = records.get(`${employee.email}|${exportDay}`)
+      const label = record ? attendanceMeta[record.status].label : holidays.has(exportDay) ? attendanceMeta.holiday.label : 'Not marked'
+      lines.push([quote(employee.name), quote(label)].join(','))
     })
-    const filename = `attendance-${data.month}.csv`
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
+    const filename = `attendance-${exportDay}.csv`
+    // The byte-order mark tells Excel the file is UTF-8.
+    const url = URL.createObjectURL(new Blob(['﻿', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = filename
     anchor.click()
     URL.revokeObjectURL(url)
-    onToast(`Exported ${filename}`)
+    onToast(`Exported attendance for ${dayLabel(exportDay)}`)
   }
 
   return (
@@ -333,7 +339,15 @@ export default function Attendance({ onToast }: Props) {
         </div>
         <div className="button-row">
           <button className="button button--secondary" type="button" disabled={!data} onClick={openHolidayPanel}>Mark holiday for everyone</button>
-          <button className="button button--primary" type="button" disabled={!data} onClick={exportCsv}>Export</button>
+          <button
+            className="button button--primary"
+            type="button"
+            disabled={!data || !exportDay}
+            title={exportDay ? `Download each person's status for ${dayLabel(exportDay)}` : undefined}
+            onClick={exportCsv}
+          >
+            {exportDay ? `Export ${fmtDay(exportDay)}` : 'Export'}
+          </button>
         </div>
       </section>
 
@@ -460,7 +474,7 @@ export default function Attendance({ onToast }: Props) {
         </section>
       )}
       {data && !rows.length && !sheet.loading ? <p className="empty-state">No active employees yet. Add them on the Employees page.</p> : null}
-      <p className="page-hint">Click cells to select as many as you like, or click a date to select everyone that day, then pick a status. Shift-click another cell to select the whole block between it and the last one you clicked, or Shift-click a date to select every day in between. Double-click a cell to remove its mark. Use the pencil next to a name to add a note for the month, and the Mail column to email someone. Working days without a mark count as present. Weekends are not counted in totals.</p>
+      <p className="page-hint">Click cells to select as many as you like, or click a date to select everyone that day, then pick a status. Shift-click another cell to select the whole block between it and the last one you clicked, or Shift-click a date to select every day in between. Double-click a cell to remove its mark. Use the pencil next to a name to add a note for the month, and the Mail column to email someone. Working days without a mark count as present. Weekends are not counted in totals. Export downloads each person's status for one day: today, or the date you have selected.</p>
     </main>
   )
 }
