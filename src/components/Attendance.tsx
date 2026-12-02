@@ -326,6 +326,31 @@ export default function Attendance({ onToast }: Props) {
     onToast(`Exported attendance for ${dayLabel(exportDay)}`)
   }
 
+  // Export every day in the displayed month, using the same status labels as
+  // the grid (including inferred present, holiday, weekend, and future cells).
+  const exportMonthCsv = () => {
+    if (!data || !days.length) return
+    const quote = (value: string) => `"${value.replace(/"/g, '""')}"`
+    const lines = [['Name', ...days.map((date) => fmtDay(date))].map(quote).join(',')]
+    rows.forEach(({ employee }) => {
+      const statuses = days.map((date) => {
+        const status = getStatus(employee.email, date)
+        if (status === 'weekend') return 'Weekend'
+        if (status === 'future') return 'Not marked'
+        return attendanceMeta[status].label
+      })
+      lines.push([employee.name, ...statuses].map(quote).join(','))
+    })
+    const filename = `attendance-${data.month}.csv`
+    const url = URL.createObjectURL(new Blob(['﻿', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+    onToast(`Exported attendance for ${fmtMonth(data.month)}`)
+  }
+
   return (
     <main className="page page--wide attendance-page">
       <section className="attendance-head">
@@ -347,6 +372,15 @@ export default function Attendance({ onToast }: Props) {
             onClick={exportCsv}
           >
             {exportDay ? `Export ${fmtDay(exportDay)}` : 'Export'}
+          </button>
+          <button
+            className="button button--secondary"
+            type="button"
+            disabled={!data || !days.length}
+            title={data ? `Download each person's status for ${fmtMonth(data.month)}` : undefined}
+            onClick={exportMonthCsv}
+          >
+            Export month
           </button>
         </div>
       </section>
