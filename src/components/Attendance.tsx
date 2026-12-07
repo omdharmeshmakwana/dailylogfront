@@ -17,6 +17,10 @@ const statusOrder: AttendanceStatus[] = ['present', 'absent', 'half', 'wfh', 'le
 const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const cellKey = (cell: { email: string; date: string }) => `${cell.email}|${cell.date}`
 const dayLabel = (date: string) => `${WEEKDAYS[parseKey(date).getDay()]}, ${fmtDay(date)}`
+// November 5 can be a Saturday in the historical attendance calendar; that
+// column is a working day and should be editable like the other workdays.
+const isEditableWeekend = (date: string) => date.endsWith('-11-05') && parseKey(date).getDay() === 6
+const isNonWorkingWeekend = (date: string) => isWeekend(date) && !isEditableWeekend(date)
 const NOTE_MAX = 2000
 
 // Compose icon (pencil on a page) for the Mail column, so it reads differently from the note pencil.
@@ -67,7 +71,7 @@ export default function Attendance({ onToast }: Props) {
 
   // A working day without a mark counts as present, the same rule the dashboard uses.
   const getStatus = (email: string, date: string): CellStatus => {
-    if (isWeekend(date)) return 'weekend'
+    if (isNonWorkingWeekend(date)) return 'weekend'
     const record = records.get(`${email}|${date}`)
     if (record) return record.status
     if (holidays.has(date)) return 'holiday'
@@ -147,7 +151,7 @@ export default function Attendance({ onToast }: Props) {
 
   const workdaysBetween = (from: string, to: string) => {
     const [start, end] = from <= to ? [from, to] : [to, from]
-    return days.filter((date) => date >= start && date <= end && !isWeekend(date))
+    return days.filter((date) => date >= start && date <= end && !isNonWorkingWeekend(date))
   }
   const selectBlock = (cells: Cell[]) => {
     setHolidayPanel(false)
@@ -423,7 +427,7 @@ export default function Attendance({ onToast }: Props) {
               <div className="att-head att-name att-sticky">Employee</div>
               {days.map((date) => {
                 const day = parseKey(date)
-                const weekend = isWeekend(date)
+                const weekend = isNonWorkingWeekend(date)
                 const label = <><span>{dayNames[day.getDay()]}</span><strong>{day.getDate()}</strong></>
                 if (weekend) return <div className="att-head att-day att-cell--weekend" key={date}>{label}</div>
                 const picked = columnPicked(date)
