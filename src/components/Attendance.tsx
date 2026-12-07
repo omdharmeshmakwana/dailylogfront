@@ -10,17 +10,13 @@ interface Props {
   onToast: (message: string) => void
 }
 
-type CellStatus = AttendanceStatus | 'weekend' | 'future'
+type CellStatus = AttendanceStatus | 'future'
 type Cell = { email: string; name: string; date: string }
 
 const statusOrder: AttendanceStatus[] = ['present', 'absent', 'half', 'wfh', 'leave', 'holiday']
 const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const cellKey = (cell: { email: string; date: string }) => `${cell.email}|${cell.date}`
 const dayLabel = (date: string) => `${WEEKDAYS[parseKey(date).getDay()]}, ${fmtDay(date)}`
-// December 5 can be a Saturday in the attendance calendar; that
-// column is a working day and should be editable like the other workdays.
-const isEditableWeekend = (date: string) => date.endsWith('-12-05') && parseKey(date).getDay() === 6
-const isNonWorkingWeekend = (date: string) => isWeekend(date) && !isEditableWeekend(date)
 const NOTE_MAX = 2000
 
 // Compose icon (pencil on a page) for the Mail column, so it reads differently from the note pencil.
@@ -71,7 +67,6 @@ export default function Attendance({ onToast }: Props) {
 
   // A working day without a mark counts as present, the same rule the dashboard uses.
   const getStatus = (email: string, date: string): CellStatus => {
-    if (isNonWorkingWeekend(date)) return 'weekend'
     const record = records.get(`${email}|${date}`)
     if (record) return record.status
     if (holidays.has(date)) return 'holiday'
@@ -151,7 +146,7 @@ export default function Attendance({ onToast }: Props) {
 
   const workdaysBetween = (from: string, to: string) => {
     const [start, end] = from <= to ? [from, to] : [to, from]
-    return days.filter((date) => date >= start && date <= end && !isNonWorkingWeekend(date))
+    return days.filter((date) => date >= start && date <= end)
   }
   const selectBlock = (cells: Cell[]) => {
     setHolidayPanel(false)
@@ -331,7 +326,7 @@ export default function Attendance({ onToast }: Props) {
   }
 
   // Export every day in the displayed month, using the same status labels as
-  // the grid (including inferred present, holiday, weekend, and future cells).
+  // the grid (including inferred present, holiday, and future cells).
   const exportMonthCsv = () => {
     if (!data || !days.length) return
     const quote = (value: string) => `"${value.replace(/"/g, '""')}"`
@@ -339,7 +334,6 @@ export default function Attendance({ onToast }: Props) {
     rows.forEach(({ employee }) => {
       const statuses = days.map((date) => {
         const status = getStatus(employee.email, date)
-        if (status === 'weekend') return 'Weekend'
         if (status === 'future') return 'Not marked'
         return attendanceMeta[status].label
       })
@@ -392,7 +386,6 @@ export default function Attendance({ onToast }: Props) {
       <div className="attendance-sticky" ref={stickyRef} style={{ top: pins.bar }}>
         <div className="attendance-legend" aria-label="Attendance legend">
           {statusOrder.map((status) => <span key={status}><i className={`att att--${attendanceMeta[status].tone}`}>{attendanceMeta[status].short}</i>{attendanceMeta[status].label}</span>)}
-          <span><i className="att att--weekend" />Weekend</span>
         </div>
 
         {/* Always shown, so picking the first cell doesn't shift the grid under the pointer. */}
@@ -427,9 +420,7 @@ export default function Attendance({ onToast }: Props) {
               <div className="att-head att-name att-sticky">Employee</div>
               {days.map((date) => {
                 const day = parseKey(date)
-                const weekend = isNonWorkingWeekend(date)
                 const label = <><span>{dayNames[day.getDay()]}</span><strong>{day.getDate()}</strong></>
-                if (weekend) return <div className="att-head att-day att-cell--weekend" key={date}>{label}</div>
                 const picked = columnPicked(date)
                 return (
                   <div className={`att-head att-day ${date === today ? 'att-cell--today' : ''} ${picked ? 'att-cell--selected' : ''}`} key={date}>
@@ -463,7 +454,6 @@ export default function Attendance({ onToast }: Props) {
                     const cell = { email: employee.email, name: employee.name, date }
                     const isSelected = selectedKeys.has(cellKey(cell))
                     const handlers = { onClick: (event: MouseEvent) => (event.shiftKey ? pickRange(cell) : pick(cell)), onDoubleClick: () => removeMark(cell) }
-                    if (status === 'weekend') return <div className="att-cell att-cell--weekend" key={date} />
                     if (status === 'future') return <div className={`att-cell ${isSelected ? 'att-cell--selected' : ''}`} key={date}><button className={`att-future ${isSelected ? 'att--selected' : ''}`} type="button" data-cell={cellKey(cell)} aria-pressed={isSelected} {...handlers} aria-label={`Mark ${employee.name} on ${fmtDay(date)}`} /></div>
                     const meta = attendanceMeta[status]
                     return <div className={`att-cell ${date === today ? 'att-cell--today' : ''} ${isSelected ? 'att-cell--selected' : ''}`} key={date}><button className={`att att--${meta.tone} ${isSelected ? 'att--selected' : ''}`} type="button" data-cell={cellKey(cell)} aria-pressed={isSelected} {...handlers} aria-label={`${employee.name}, ${fmtDay(date)}: ${meta.label}`}>{meta.short}</button></div>
@@ -512,7 +502,7 @@ export default function Attendance({ onToast }: Props) {
         </section>
       )}
       {data && !rows.length && !sheet.loading ? <p className="empty-state">No active employees yet. Add them on the Employees page.</p> : null}
-      <p className="page-hint">Click cells to select as many as you like, or click a date to select everyone that day, then pick a status. Shift-click another cell to select the whole block between it and the last one you clicked, or Shift-click a date to select every day in between. Double-click a cell to remove its mark. Use the pencil next to a name to add a note for the month, and the Mail column to email someone. Working days without a mark count as present. Weekends are not counted in totals. Export downloads each person's status for one day: today, or the date you have selected.</p>
+      <p className="page-hint">Click cells to select as many as you like, or click a date to select everyone that day, then pick a status. Shift-click another cell to select the whole block between it and the last one you clicked, or Shift-click a date to select every day in between. Double-click a cell to remove its mark. Use the pencil next to a name to add a note for the month, and the Mail column to email someone. Unmarked days, including weekends, count as present. Export downloads each person's status for one day: today, or the date you have selected.</p>
     </main>
   )
 }
