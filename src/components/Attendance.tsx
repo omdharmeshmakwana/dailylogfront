@@ -17,9 +17,9 @@ const statusOrder: AttendanceStatus[] = ['present', 'absent', 'half', 'wfh', 'le
 const dayNames = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const cellKey = (cell: { email: string; date: string }) => `${cell.email}|${cell.date}`
 const dayLabel = (date: string) => `${WEEKDAYS[parseKey(date).getDay()]}, ${fmtDay(date)}`
-// November 5 can be a Saturday in the historical attendance calendar; that
+// December 5 can be a Saturday in the attendance calendar; that
 // column is a working day and should be editable like the other workdays.
-const isEditableWeekend = (date: string) => date.endsWith('-11-05') && parseKey(date).getDay() === 6
+const isEditableWeekend = (date: string) => date.endsWith('-12-05') && parseKey(date).getDay() === 6
 const isNonWorkingWeekend = (date: string) => isWeekend(date) && !isEditableWeekend(date)
 const NOTE_MAX = 2000
 
